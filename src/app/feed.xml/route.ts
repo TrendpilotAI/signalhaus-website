@@ -1,4 +1,5 @@
-import { getAllPostsMeta } from "@/lib/mdx";
+import { getAllPostsMeta, lastChanged } from "@/lib/mdx";
+import { laterDate } from "@/lib/pages";
 import { SITE, absoluteUrl } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -14,7 +15,8 @@ function escapeXml(value: string): string {
 
 export function GET() {
   const posts = getAllPostsMeta();
-  const newest = posts[0] ? new Date(posts[0].updated ?? posts[0].date) : new Date();
+  const newestChange = posts.map(lastChanged).reduce(laterDate, "");
+  const newest = newestChange ? new Date(newestChange) : new Date();
 
   const items = posts
     .map((post) => {
@@ -39,7 +41,7 @@ export function GET() {
   <channel>
     <title>${escapeXml(`${SITE.name} guides`)}</title>
     <link>${absoluteUrl("/blog")}</link>
-    <description>${escapeXml("Plain how-to guides for founders on investor due diligence, positioning, priorities and data-driven decisions.")}</description>
+    <description>${escapeXml("Plain guides for founders on investor due diligence, positioning, priorities, data-driven decisions and choosing an advisor.")}</description>
     <language>en-US</language>
     <lastBuildDate>${newest.toUTCString()}</lastBuildDate>
     <atom:link href="${absoluteUrl("/feed.xml")}" rel="self" type="application/rss+xml"/>
