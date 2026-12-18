@@ -112,18 +112,24 @@ function readStoredFirstTouch(): FirstTouch | null {
   }
 }
 
-/** Call once per page view. Keeps the first page, referrer and UTM params of the visit. */
-export function rememberFirstTouch(): void {
-  if (typeof window === "undefined") return;
+/**
+ * Call once per page view. Keeps the first page, referrer and UTM params of
+ * the visit.
+ *
+ * Returns the first touch when this page view is the start of the visit, and
+ * null on every later page. That lets the caller report where a visit came
+ * from exactly once.
+ */
+export function rememberFirstTouch(): FirstTouch | null {
+  if (typeof window === "undefined") return null;
+  const firstTouch = firstTouchFromPage(readPage());
   try {
-    if (window.sessionStorage.getItem(FIRST_TOUCH_STORAGE_KEY)) return;
-    window.sessionStorage.setItem(
-      FIRST_TOUCH_STORAGE_KEY,
-      JSON.stringify(firstTouchFromPage(readPage()))
-    );
+    if (window.sessionStorage.getItem(FIRST_TOUCH_STORAGE_KEY)) return null;
+    window.sessionStorage.setItem(FIRST_TOUCH_STORAGE_KEY, JSON.stringify(firstTouch));
   } catch {
     // Storage can be blocked. Attribution then falls back to the current page.
   }
+  return firstTouch;
 }
 
 export function collectAttribution(leadSource: string, postSlug?: string | null): LeadAttribution {
