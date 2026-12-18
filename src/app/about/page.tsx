@@ -5,7 +5,7 @@ import { IconArrowRight, IconChart, IconHands, IconSheet, IconTalk } from "@/com
 import JsonLd from "@/components/JsonLd";
 import ToolkitCallout from "@/components/ToolkitCallout";
 import { breadcrumbJsonLd, personJsonLd } from "@/lib/jsonld";
-import { SITE } from "@/lib/site";
+import { NAMESAKES, SITE } from "@/lib/site";
 import { alternatesFor, shareMetadataFor } from "@/lib/metadata";
 
 const DESCRIPTION =
@@ -87,6 +87,31 @@ export default function AboutPage() {
             </p>
             <p>
               I&apos;m selective about who I take on. It has to be someone I can actually help.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="name-heading">
+        <div className="page">
+          <div className="note-bar flex max-w-[70ch] flex-col gap-3">
+            <h2 id="name-heading" className="h3">
+              Which Signalhaus is this?
+            </h2>
+            <p>
+              {SITE.legalName} is at signalhaus.ai. {SITE.founder.name} founded it, and it is his
+              AI growth advisory for founders.
+            </p>
+            <p className="body-sm">
+              A few other businesses have a similar name. This one is not connected to{" "}
+              {NAMESAKES.map((entry, index) => (
+                <span key={entry.name}>
+                  {index > 0 ? (index === NAMESAKES.length - 1 ? " or " : ", ") : null}
+                  {entry.name}
+                  {"note" in entry ? ` (${entry.note})` : null}
+                </span>
+              ))}
+              .
             </p>
           </div>
         </div>

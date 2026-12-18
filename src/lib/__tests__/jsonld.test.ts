@@ -4,11 +4,35 @@ import {
   breadcrumbJsonLd,
   faqPageJsonLd,
   organizationJsonLd,
+  personJsonLd,
   serializeJsonLd,
+  serviceJsonLd,
   websiteJsonLd,
   type JsonLdObject,
 } from "../jsonld";
-import { SITE, SITE_URL } from "../site";
+import { FIT_FOR, FIT_NOT_FOR, SERVICE } from "../offer";
+import { NAMESAKES, SITE, SITE_URL } from "../site";
+
+/**
+ * Profile URLs that have been checked by hand. Adding one to src/lib/site.ts
+ * without adding it here fails the build, so a guessed URL cannot slip in.
+ */
+const VERIFIED_PERSON_PROFILES = ["https://nathanstevenson.com/ai"];
+const VERIFIED_ORGANIZATION_PROFILES: string[] = [];
+
+/** Properties nothing on the site backs up. See content/research/removed-claims.md. */
+const UNCONFIRMED = [
+  "award",
+  "address",
+  "foundingDate",
+  "areaServed",
+  "aggregateRating",
+  "review",
+  "telephone",
+  "email",
+  "numberOfEmployees",
+  "priceRange",
+];
 
 const post = {
   slug: "how-to-position-a-startup",
@@ -146,11 +170,66 @@ describe("site-wide JSON-LD", () => {
     expect(org.name).toBe("Signalhaus");
     expect(org.legalName).toBe("Signalhaus LLC");
     expect(org.url).toBe(SITE_URL);
-    for (const removed of ["award", "address", "foundingDate", "areaServed", "sameAs", "aggregateRating"]) {
+    for (const removed of UNCONFIRMED) {
       expect(org).not.toHaveProperty(removed);
     }
     expect(org.founder).toMatchObject({ name: "Nathan Stevenson", description: SITE.founder.bio });
     expect(roundTrip(org)).toEqual(org);
+  });
+
+  it("tells this Signalhaus apart from the businesses with a similar name", () => {
+    const org = organizationJsonLd();
+    expect(org.alternateName).toEqual(["SignalHaus", "Signalhaus.ai"]);
+    expect(org.disambiguatingDescription).toBe(SITE.disambiguation);
+    expect(SITE.disambiguation).toContain("Signalhaus LLC");
+    expect(SITE.disambiguation).toContain("Nathan Stevenson");
+    expect(SITE.disambiguation).toContain("signalhaus.ai");
+    for (const namesake of ["Signal House", "signal-haus.com", "signalha.us", "signal.haus"]) {
+      expect(NAMESAKES.map((entry) => entry.name)).toContain(namesake);
+      expect(SITE.disambiguation).toContain(namesake);
+    }
+    // A namesake is another business, so it must never be listed as a name for this one.
+    for (const namesake of NAMESAKES) {
+      expect(org.alternateName).not.toContain(namesake.name);
+    }
+    expect(org.knowsAbout).toEqual([...SITE.topics]);
+  });
+
+  it("only links the organisation to profiles that have been verified", () => {
+    const org = organizationJsonLd();
+    expect([...SITE.sameAs]).toEqual(VERIFIED_ORGANIZATION_PROFILES);
+    // No confirmed company profile yet, so the property is left out, not left empty.
+    expect(org).not.toHaveProperty("sameAs");
+    expect(JSON.stringify(org)).not.toContain("linkedin.com");
+  });
+
+  it("names Nathan Stevenson as the founder, with his role and who he works for", () => {
+    const person = personJsonLd();
+    expect(person["@type"]).toBe("Person");
+    expect(person.name).toBe("Nathan Stevenson");
+    expect(person.jobTitle).toBe("Founder");
+    expect(person.description).toBe(SITE.founder.bio);
+    expect(person.url).toBe(`${SITE_URL}/about`);
+    expect(person.worksFor).toEqual({
+      "@type": "Organization",
+      "@id": organizationJsonLd()["@id"],
+      name: "Signalhaus",
+      url: SITE_URL,
+    });
+    for (const removed of ["alumniOf", "award", "hasCredential", "email", "telephone", "address"]) {
+      expect(person).not.toHaveProperty(removed);
+    }
+  });
+
+  it("only links Nathan to profiles that have been verified", () => {
+    expect(personJsonLd().sameAs).toEqual(VERIFIED_PERSON_PROFILES);
+    for (const url of SITE.founder.sameAs) {
+      expect(url).toMatch(/^https:\/\//);
+    }
+  });
+
+  it("uses the same founder node in the organisation and on its own", () => {
+    expect(organizationJsonLd().founder).toEqual(personJsonLd());
   });
 
   it("carries only the approved bio", () => {
@@ -163,6 +242,7 @@ describe("site-wide JSON-LD", () => {
     const site = websiteJsonLd();
     expect(site["@type"]).toBe("WebSite");
     expect(site.publisher).toEqual({ "@id": organizationJsonLd()["@id"] });
+    expect(site.url).toBe(SITE_URL);
   });
 
   it("numbers breadcrumbs from one", () => {
@@ -171,8 +251,51 @@ describe("site-wide JSON-LD", () => {
       { name: "Blog", path: "/blog" },
     ]);
     expect(crumbs.itemListElement).toEqual([
-      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
       { "@type": "ListItem", position: 2, name: "Blog", item: `${SITE_URL}/blog` },
     ]);
   });
 });
+
+describe("serviceJsonLd", () => {
+  const service = serviceJsonLd(SERVICE);
+
+  it("describes the advisory as a Service the organisation provides", () => {
+    expect(service["@context"]).toBe("https://schema.org");
+    expect(service["@type"]).toBe("Service");
+    expect(service["@id"]).toBe(`${SITE_URL}/services#service`);
+    expect(service.url).toBe(`${SITE_URL}/services`);
+    expect(service.name).toBe(SERVICE.name);
+    expect(service.description).toBe(SERVICE.description);
+    expect(service.provider).toMatchObject({
+      "@type": "Organization",
+      "@id": organizationJsonLd()["@id"],
+      name: "Signalhaus",
+    });
+    expect(service.audience).toEqual({ "@type": "Audience", audienceType: SERVICE.audience });
+    expect(roundTrip(service)).toEqual(service);
+  });
+
+  it("carries no price until one is confirmed", () => {
+    for (const priced of ["offers", "price", "priceRange", "priceSpecification", "aggregateRating", "review"]) {
+      expect(service).not.toHaveProperty(priced);
+    }
+    const text = allStrings(service).join(" ");
+    expect(text).not.toMatch(/[$£€]\s?\d/);
+    expect(text).not.toMatch(/\d/);
+  });
+
+  it("makes no claim the page copy does not make", () => {
+    const text = [SERVICE.name, SERVICE.description, SERVICE.audience, ...copyOf(FIT_FOR), ...copyOf(FIT_NOT_FOR)].join(
+      " "
+    );
+    expect(text).not.toMatch(/[$£€]\s?\d/);
+    expect(text).not.toMatch(/\d\s?%/);
+    expect(text).not.toMatch(/\b(proven|world-class|best-in-class|cutting-edge|leading)\b/i);
+    expect(text).not.toMatch(/[\u2014\u2013;]/);
+  });
+});
+
+function copyOf(section: { question: string; answer: string; points: string[] }): string[] {
+  return [section.question, section.answer, ...section.points];
+}
