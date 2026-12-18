@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   HONEYPOT_FIELD,
+  LEAD_HEARD_FROM,
+  LEAD_HEARD_FROM_VALUES,
   LEAD_LIMITS,
   LEAD_TOPIC_VALUES,
+  heardFromLabel,
   isHoneypotTripped,
   sanitizeAttribution,
   validateLead,
@@ -50,6 +53,40 @@ describe("validateLead", () => {
 
   it.each(LEAD_TOPIC_VALUES)("accepts the topic %s", (topic) => {
     expect(validateLead(validBody({ topic })).ok).toBe(true);
+  });
+
+  it("offers an AI assistant answer to how the visitor heard about Signalhaus", () => {
+    expect(LEAD_HEARD_FROM[0]).toEqual({
+      value: "ai-assistant",
+      label: "AI assistant (ChatGPT, Claude, Perplexity, etc.)",
+    });
+    expect(heardFromLabel("ai-assistant")).toBe("AI assistant (ChatGPT, Claude, Perplexity, etc.)");
+    expect(LEAD_HEARD_FROM_VALUES).toEqual(["ai-assistant", "search", "referral", "social", "other"]);
+  });
+
+  it.each(LEAD_HEARD_FROM_VALUES)("keeps the answer %s", (heardFrom) => {
+    const result = validateLead(validBody({ heardFrom }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.fields.heardFrom).toBe(heardFrom);
+  });
+
+  it("treats how the visitor heard about Signalhaus as optional", () => {
+    for (const heardFrom of [undefined, "", "   ", null]) {
+      const result = validateLead(validBody({ heardFrom }));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.fields.heardFrom).toBeNull();
+    }
+  });
+
+  it("drops an answer that is not in the list instead of rejecting the lead", () => {
+    for (const heardFrom of ["a friend at <script>", "AI-ASSISTANT", 42, ["ai-assistant"], { value: "search" }]) {
+      const result = validateLead(validBody({ heardFrom }));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.fields.heardFrom).toBeNull();
+    }
   });
 
   it("covers the five topics in the brief", () => {

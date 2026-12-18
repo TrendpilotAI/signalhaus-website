@@ -1,4 +1,4 @@
-import { leadSummaryRows } from "../email";
+import { leadDiscoveryRows, leadSummaryRows } from "../email";
 import {
   SINK_TIMEOUT_MS,
   isFlagOn,
@@ -89,6 +89,7 @@ export function opportunityDescription(lead: Lead, emailNotVerified = false): st
     `Page: ${attribution.pagePath}`,
     ...(attribution.postSlug ? [`Post: ${attribution.postSlug}`] : []),
     ...(utm.length > 0 ? [`UTM: ${utm.join(", ")}`] : []),
+    ...leadDiscoveryRows(lead).map(([label, value]) => `${label}: ${value}`),
     "",
     "What they're working on:",
     lead.workingOn,

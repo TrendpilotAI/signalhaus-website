@@ -116,6 +116,8 @@ describe("POST /api/leads", () => {
           topic: "positioning",
           source: "blog-post",
           postSlug: "how-to-position-a-startup",
+          heardFrom: null,
+          aiReferral: null,
         },
       ]);
       expect(
@@ -245,6 +247,8 @@ describe("POST /api/leads", () => {
           topic: "positioning",
           source: "blog-post",
           postSlug: "how-to-position-a-startup",
+          heardFrom: null,
+          aiReferral: null,
         },
       ]);
     });

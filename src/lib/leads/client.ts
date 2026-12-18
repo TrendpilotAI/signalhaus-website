@@ -3,6 +3,7 @@ import {
   HONEYPOT_FIELD,
   type LeadAttribution,
   type LeadFieldErrors,
+  type LeadHeardFrom,
   type LeadTopic,
 } from "./schema";
 
@@ -14,6 +15,8 @@ export interface LeadFormValues {
   company: string;
   workingOn: string;
   topic: LeadTopic | "";
+  /** Optional. Empty when the visitor skips it. */
+  heardFrom: LeadHeardFrom | "";
   /** Honeypot. Stays empty for real visitors. */
   [HONEYPOT_FIELD]: string;
 }
@@ -24,6 +27,7 @@ export const EMPTY_LEAD_FORM: LeadFormValues = {
   company: "",
   workingOn: "",
   topic: "",
+  heardFrom: "",
   [HONEYPOT_FIELD]: "",
 };
 

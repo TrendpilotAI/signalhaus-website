@@ -94,6 +94,8 @@ describe("lead pipeline with nothing configured", () => {
       topic: "positioning",
       source: "blog-post",
       postSlug: "how-to-position-a-startup",
+      heardFrom: null,
+      aiReferral: null,
     });
   });
 
@@ -115,6 +117,19 @@ describe("log sink privacy", () => {
     expect(maskEmail(email)).toBe(masked);
   });
 
+  it("logs how the lead found the site as two fixed labels, never as free text", () => {
+    const entry = leadLogEntry(
+      makeLead({
+        heardFrom: "ai-assistant",
+        attribution: { ...makeLead().attribution, referrer: "https://chatgpt.com/", utm: {} },
+      })
+    );
+    expect(entry.heardFrom).toBe("ai-assistant");
+    expect(entry.aiReferral).toBe("chatgpt");
+    // The referrer itself can carry a path, so it stays out of the log.
+    expect(JSON.stringify(entry)).not.toContain("https://");
+  });
+
   it("logs the masked email, topic, source and slug, and nothing else about the person", async () => {
     const lead = makeLead({
       name: "Zelda Quartermaine",
@@ -123,8 +138,10 @@ describe("log sink privacy", () => {
       workingOn: "A very private description of the plan.",
     });
     expect(Object.keys(leadLogEntry(lead)).sort()).toEqual([
+      "aiReferral",
       "email",
       "event",
+      "heardFrom",
       "id",
       "postSlug",
       "source",

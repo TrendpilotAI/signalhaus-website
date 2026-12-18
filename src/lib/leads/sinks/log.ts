@@ -1,3 +1,4 @@
+import { detectAiSource } from "../../ai-referral";
 import type { LeadSink } from "../pipeline";
 import type { Lead } from "../schema";
 
@@ -12,6 +13,10 @@ export function maskEmail(email: string): string {
  * Everything the server log holds about a lead. The name, the message and the
  * full email address stay out of it. The id is a random one made by the lead
  * route, and ties this line to any sink failure logged for the same lead.
+ *
+ * `heardFrom` is the option picked in the form and `aiReferral` is the AI
+ * assistant the visit started at, if any. Neither says who the person is.
+ * They are here so AI-driven leads can be counted from the log alone.
  */
 export function leadLogEntry(lead: Lead) {
   return {
@@ -21,6 +26,8 @@ export function leadLogEntry(lead: Lead) {
     topic: lead.topic,
     source: lead.attribution.leadSource,
     postSlug: lead.attribution.postSlug,
+    heardFrom: lead.heardFrom,
+    aiReferral: detectAiSource(lead.attribution),
   };
 }
 

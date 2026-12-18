@@ -1,6 +1,7 @@
 import type { LeadEnv, LeadLogger, SinkContext } from "./pipeline";
 import { isFlagOn } from "./pipeline";
-import { UTM_KEYS, topicLabel, type Lead } from "./schema";
+import { aiSourceLabel, detectAiSource } from "../ai-referral";
+import { UTM_KEYS, heardFromLabel, topicLabel, type Lead } from "./schema";
 
 /**
  * Mail is only ever sent from the dedicated sending subdomain. The root
@@ -56,6 +57,18 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, "&#039;");
 }
 
+/**
+ * How the lead found the site, as far as it can be told: what they picked in
+ * the form, and whether the visit started at an AI assistant.
+ */
+export function leadDiscoveryRows(lead: Lead): Array<[label: string, value: string]> {
+  const rows: Array<[string, string]> = [];
+  if (lead.heardFrom) rows.push(["Heard about us from", heardFromLabel(lead.heardFrom)]);
+  const aiSource = detectAiSource(lead.attribution);
+  if (aiSource) rows.push(["AI referral", aiSourceLabel(aiSource)]);
+  return rows;
+}
+
 export function leadSummaryRows(lead: Lead): Array<[label: string, value: string]> {
   const { attribution } = lead;
   const rows: Array<[string, string]> = [
@@ -73,6 +86,7 @@ export function leadSummaryRows(lead: Lead): Array<[label: string, value: string
     const value = attribution.utm[key];
     if (value) rows.push([`UTM ${key}`, value]);
   }
+  rows.push(...leadDiscoveryRows(lead));
   rows.push(["Received", lead.receivedAt], ["Lead ID", lead.id]);
   return rows;
 }

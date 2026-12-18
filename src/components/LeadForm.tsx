@@ -7,11 +7,13 @@ import { collectAttribution } from "@/lib/leads/attribution";
 import { EMPTY_LEAD_FORM, submitLead, type LeadFormValues, type SubmitLeadResult } from "@/lib/leads/client";
 import {
   HONEYPOT_FIELD,
+  LEAD_HEARD_FROM,
   LEAD_LIMITS,
   LEAD_TOPICS,
   validateLead,
   type LeadFieldErrors,
   type LeadFieldName,
+  type LeadHeardFrom,
   type LeadTopic,
 } from "@/lib/leads/schema";
 import { TOOLKIT_URL } from "@/lib/site";
@@ -291,6 +293,29 @@ export default function LeadForm({
           className="field-input resize-y"
         />
         {fieldError("workingOn")}
+      </div>
+
+      <div className="grid gap-6 sm:grid-cols-2">
+        <div>
+          <label htmlFor={id("heardFrom")} className="field-label">
+            How did you hear about Signalhaus?{" "}
+            <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <select
+            id={id("heardFrom")}
+            name="heardFrom"
+            value={values.heardFrom}
+            onChange={(e) => update("heardFrom", e.target.value as LeadHeardFrom | "")}
+            className="field-input field-select"
+          >
+            <option value="">Pick one, or skip it</option>
+            {LEAD_HEARD_FROM.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Honeypot. Real visitors never see or reach this field. */}
