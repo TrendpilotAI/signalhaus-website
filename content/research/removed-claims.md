@@ -150,7 +150,7 @@ All five are unattributed to a named person. Removed with `src/components/Testim
 | `/case-studies` | Deleted. Temporary redirect to `/blog` | Every case study is unconfirmed |
 | `/roi-calculator` | Deleted. Temporary redirect to `/contact` | Built on unconfirmed assumptions and prices |
 | `/contact` | Rewritten | Budget select and booking widget removed. New lead form. |
-| `/blog` and `/blog/[slug]` | Kept, restyled | Lists the four new posts |
+| `/blog` and `/blog/[slug]` | Kept, restyled | Listed the four new posts. Three guides on choosing an advisor were added on 18 Dec 2026 (section 15) |
 | `/api/contact` | Deleted | Replaced by `/api/leads` |
 
 The redirects are temporary (307) on purpose, so that restoring a page later does not fight a cached permanent redirect.
@@ -185,6 +185,28 @@ None of the five existing posts fits the new positioning. All five are written i
 - `BRAINSTORM.md`, `PLAN.md`, `AUDIT.md` and `DEPLOY.md` were internal planning notes from the old build. `BRAINSTORM.md:27` repeated the "$50M+, 60-80%, 100% retention" line. They were never served by the site. On 23 Nov 2026 they were moved, unchanged, to a private repo and deleted from this branch, because this repo is public. The research questions file that sat next to this one moved with them.
 - Deleting them from this branch does not take them out of the git history, and the four planning notes are still on `main` until this branch is merged.
 - The live site is not touched by this branch. Everything in the "Live site" rows stays live until this branch is deployed.
+
+## 15. Added in the answer-engine pass (18 Dec 2026)
+
+This pass added entity details so that AI answer engines stop confusing this Signalhaus with businesses that have a similar name. Nothing from sections 1 to 14 was restored. Each addition below is either already said on the site or was checked by hand, and each one is waiting for Nathan's confirmation.
+
+| # | What was added | Where | Basis |
+|---|---|---|---|
+| A1 | Founder `jobTitle` "Founder" | `SITE.founder.jobTitle` in `src/lib/site.ts`, Person JSON-LD | The Organization JSON-LD already named Nathan as `founder`. "Founder & CEO" (C7) was not restored. |
+| A2 | Person `sameAs`: `https://nathanstevenson.com/ai` | `SITE.founder.sameAs` | The December 2026 AEO audit lists nathanstevenson.com among Nathan's own profiles. The `/ai` page was read on 18 Dec 2026: it describes the same person and links to signalhaus.ai. The root of that domain is a page about an artist and says nothing about Signalhaus, so it is not listed. The audit also notes that the page describes Signalhaus differently from this site. That is an off-site fix for Nathan. |
+| A3 | Organization `alternateName`: "SignalHaus", "Signalhaus.ai" | `SITE.alternateNames` | Other spellings of the same name. "SignalHaus" is the capitalisation the old site used and the one the answer engines quote in the audit. "Signalhaus.ai" is the domain used as a name. Not other brands. |
+| A4 | "Not connected to Signal House (an SMS messaging provider), signal-haus.com, signalha.us or signal.haus" | `SITE.disambiguation`, the note on `/about`, `/llms.txt`, Organization `disambiguatingDescription` | The four namesakes the audit found answer engines mixing up with this business. None is linked. |
+| A5 | "Who it's for" and "who it's not for" | `src/lib/offer.ts`, shown on `/services` | Written from the existing services and home page copy. "Usually somewhere between pre-seed and Series A" is new wording and needs Nathan's confirmation. |
+| A6 | Three guides on choosing an advisor | `content/blog/` | General guidance in Nathan's voice. They quote no price, statistic, client or result, and tests enforce that. The first-person opinions in them need Nathan's read. |
+
+Left out on purpose:
+
+- **A price.** Nathan has not confirmed a public starting price. The site says that no price is published. Search for `TODO(pricing)` to find where one goes.
+- **A LinkedIn profile for Nathan.** One is linked from nathanstevenson.com/ai, but it is not in this repo or in the audit reports, so it stays out of `sameAs` until Nathan confirms it.
+- **Any company profile.** `SITE.sameAs` is empty and the Organization JSON-LD has no `sameAs`. The old company LinkedIn link stays removed.
+- **"Founder & CEO, ForwardLane".** The nathanstevenson.com/ai page says it. This site still does not (C1).
+
+New redirects: `/service-catalog` and anything under it go to `/services`, and `/page` goes to `/`. Both are paths from the older Framer site that are still in search indexes (see P4). Both are temporary (307), like the others.
 
 ## Summary
 
