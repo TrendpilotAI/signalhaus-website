@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { IconArrowRight } from "@/components/icons";
-import { topicLabel } from "@/lib/leads/schema";
-import { formatDate, type PostMeta } from "@/lib/mdx";
+import { formatDate, guideLabel, type PostMeta } from "@/lib/mdx";
 
 interface GuideRowsProps {
   posts: PostMeta[];
@@ -18,7 +17,7 @@ export default function GuideRows({ posts, headingLevel = "h2" }: GuideRowsProps
           key={post.slug}
           className="group relative grid gap-x-8 gap-y-3 border-t border-navy/20 py-8 md:grid-cols-[11rem_1fr_1.5rem]"
         >
-          <p className="caption md:pt-[0.55em]">{post.topic ? topicLabel(post.topic) : "Guide"}</p>
+          <p className="caption md:pt-[0.55em]">{guideLabel(post)}</p>
           <div className="flex flex-col gap-3">
             <Heading className="h3">
               <Link href={`/blog/${post.slug}`} className="link-quiet after:absolute after:inset-0">
@@ -47,7 +46,7 @@ export function CompactGuideRows({ posts, headingLevel = "h3" }: GuideRowsProps)
           key={post.slug}
           className="relative grid gap-x-8 gap-y-2 border-t border-navy/20 py-5 md:grid-cols-[14rem_1fr_auto] md:items-baseline"
         >
-          <p className="eyebrow">{post.topic ? topicLabel(post.topic) : "Guide"}</p>
+          <p className="eyebrow">{guideLabel(post)}</p>
           <Heading className="font-serif text-[1.375rem] leading-[1.2] tracking-[-0.01em] text-pretty">
             <Link href={`/blog/${post.slug}`} className="link-quiet after:absolute after:inset-0">
               {post.title}
