@@ -1,14 +1,36 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import ClosingCard from "@/components/ClosingCard";
-import { IconAgent, IconCalendar, IconChart, IconCheck } from "@/components/icons";
+import { CompactGuideRows } from "@/components/GuideRows";
+import { IconAgent, IconCalendar, IconChart, IconCheck, IconClose } from "@/components/icons";
 import JsonLd from "@/components/JsonLd";
 import ToolkitCallout from "@/components/ToolkitCallout";
-import { breadcrumbJsonLd } from "@/lib/jsonld";
+import { breadcrumbJsonLd, faqPageJsonLd, serviceJsonLd, type JsonLdObject } from "@/lib/jsonld";
+import { getAllPostsMeta, postsInSeries } from "@/lib/mdx";
 import { alternatesFor, shareMetadataFor } from "@/lib/metadata";
+import { FIT_FOR, FIT_NOT_FOR, SERVICE, type FitSection } from "@/lib/offer";
+import { absoluteUrl } from "@/lib/site";
 
 const DESCRIPTION =
-  "How Signalhaus works with founders. Advice from a person, AI agents doing the legwork between calls, a simple weekly rhythm, and three ways to work together.";
+  "How Signalhaus works with founders, who it's for and who it isn't. Advice from a person, AI agents doing the legwork between calls, and three ways to work together.";
+
+/*
+ * The questions this page answers in its own headings. The same strings are
+ * shown on the page and sent in the FAQPage JSON-LD.
+ */
+const WHAT_IS = {
+  question: "What is Services-as-Software?",
+  answer:
+    "It's a service that runs on software and AI agents, so it can scale the way a software company does. You still talk to a person. The difference is that the research, the tracking and a lot of the follow-up get done by agents during the week.",
+};
+
+const WEEK_RUNS = {
+  question: "How does a week run?",
+  answer:
+    "Two short meetings, with agents working in between. Each week is a set of small experiments, and real conversations with buyers shape the next one.",
+};
+
+const PAGE_FAQ = [WHAT_IS, FIT_FOR, FIT_NOT_FOR, WEEK_RUNS];
 
 export const metadata: Metadata = {
   title: "Services",
@@ -94,15 +116,40 @@ const WAYS = [
   },
 ];
 
+function FitCard({ section, fits }: { section: FitSection; fits: boolean }) {
+  return (
+    <div className={`${fits ? "callout" : "tile"} flex flex-col gap-5 !p-6 md:!p-8`}>
+      <h3 className="h3">{section.question}</h3>
+      <p className="text-ink">{section.answer}</p>
+      <ul className="flex flex-col gap-3">
+        {section.points.map((point) => (
+          <li key={point} className="body-sm flex gap-3 text-ink">
+            <span className={`flex-none pt-[2px] ${fits ? "text-accent" : "text-navy"}`}>
+              {fits ? <IconCheck width={20} height={20} /> : <IconClose width={20} height={20} />}
+            </span>
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function ServicesPage() {
+  const hiringGuides = postsInSeries(getAllPostsMeta(), "hiring");
+  const jsonLd: JsonLdObject[] = [
+    breadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      { name: "Services", path: "/services" },
+    ]),
+    serviceJsonLd(SERVICE),
+  ];
+  const faq = faqPageJsonLd(PAGE_FAQ, absoluteUrl("/services"));
+  if (faq) jsonLd.push(faq);
+
   return (
     <>
-      <JsonLd
-        data={breadcrumbJsonLd([
-          { name: "Home", path: "/" },
-          { name: "Services", path: "/services" },
-        ])}
-      />
+      <JsonLd data={jsonLd} />
 
       <section className="page flex flex-col gap-6 pb-12 pt-10 md:pt-16">
         <p className="eyebrow">Services</p>
@@ -118,13 +165,9 @@ export default function ServicesPage() {
         <div className="page">
           <div className="title-card grid gap-6 lg:grid-cols-[5fr_7fr] lg:gap-16">
             <h2 id="what-heading" className="h2">
-              What is Services-as-Software?
+              {WHAT_IS.question}
             </h2>
-            <p className="lead">
-              It&apos;s a service that runs on software and AI agents, so it can scale the way a
-              software company does. You still talk to a person. The difference is that the
-              research, the tracking and a lot of the follow-up get done by agents during the week.
-            </p>
+            <p className="lead">{WHAT_IS.answer}</p>
           </div>
         </div>
       </section>
@@ -162,17 +205,30 @@ export default function ServicesPage() {
         </div>
       </section>
 
+      <section className="section" aria-labelledby="fit-heading">
+        <div className="page flex flex-col gap-10">
+          <div className="flex max-w-[62ch] flex-col gap-6">
+            <p className="eyebrow">Is it a fit?</p>
+            <h2 id="fit-heading" className="h2">
+              Who it&apos;s for, and who it isn&apos;t
+            </h2>
+            <p>The work suits some founders and not others. Here is how to tell which you are.</p>
+          </div>
+          <div className="grid gap-6 md:grid-cols-2">
+            <FitCard section={FIT_FOR} fits />
+            <FitCard section={FIT_NOT_FOR} fits={false} />
+          </div>
+        </div>
+      </section>
+
       <section className="section" aria-labelledby="week-heading">
         <div className="page flex flex-col gap-10">
           <div className="flex max-w-[62ch] flex-col gap-6">
             <p className="eyebrow">The weekly rhythm</p>
             <h2 id="week-heading" className="h2">
-              How does a week run?
+              {WEEK_RUNS.question}
             </h2>
-            <p>
-              Two short meetings, with agents working in between. Each week is a set of small
-              experiments, and real conversations with buyers shape the next one.
-            </p>
+            <p>{WEEK_RUNS.answer}</p>
           </div>
           <ol className="grid gap-x-6 gap-y-10 md:grid-cols-3">
             {WEEK.map((step) => (
@@ -256,8 +312,33 @@ export default function ServicesPage() {
             All three are built around a weekly call. I&apos;m selective about who I take on,
             because it has to be someone I can actually help.
           </p>
+          {/*
+           * TODO(pricing): the price line goes here, directly under the table.
+           * Nathan has not confirmed a public starting price, so there is none
+           * on this page yet. Once he has, add it to src/lib/offer.ts, show it
+           * here as one plain sentence, and pass the same figure to
+           * serviceJsonLd() so the Service gets its Offer. Do not write a
+           * placeholder figure, and do not reuse a price from the old site.
+           */}
         </div>
       </section>
+
+      {hiringGuides.length > 0 ? (
+        <section className="section" aria-labelledby="choosing-heading">
+          <div className="page flex flex-col gap-8">
+            <div className="flex max-w-[62ch] flex-col gap-6">
+              <h2 id="choosing-heading" className="h2">
+                Still deciding what kind of help you need?
+              </h2>
+              <p>
+                These guides are about choosing outside help in general. They should be useful
+                whoever you end up working with.
+              </p>
+            </div>
+            <CompactGuideRows posts={hiringGuides} />
+          </div>
+        </section>
+      ) : null}
 
       <section className="section" aria-label="The free toolkit">
         <div className="page">

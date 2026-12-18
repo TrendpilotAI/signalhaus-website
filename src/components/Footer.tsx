@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { IconFeed, LogoMark } from "@/components/icons";
-import { getAllPostsMeta } from "@/lib/mdx";
+import { getAllPostsMeta, postsInSeries } from "@/lib/mdx";
 import { PRIMARY_CTA, SITE, TOOLKIT_URL } from "@/lib/site";
 
 const SITE_LINKS = [
@@ -12,7 +12,8 @@ const SITE_LINKS = [
 ];
 
 export default function Footer() {
-  const posts = getAllPostsMeta();
+  const all = getAllPostsMeta();
+  const posts = [...postsInSeries(all, "how-to"), ...postsInSeries(all, "hiring")];
 
   return (
     <footer className="bg-tile">
