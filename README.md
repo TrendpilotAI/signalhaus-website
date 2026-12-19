@@ -157,7 +157,7 @@ Two things show whether a lead came from an answer engine.
 
 Both appear on the lead as "Heard about us from" and "AI referral" rows in the email, the Lightfield note and description, and the Slack message, and as `heardFrom` and `aiReferral` in the log line. A lead with neither looks exactly as it did before.
 
-The same check runs once at the start of each visit. If the visit came from an AI assistant, Google Analytics gets an `ai_referral` event with an `ai_source` parameter, and Microsoft Clarity gets an `ai_source` tag on the session. Only the assistant's name is sent. To report on it in GA4, register `ai_source` as an event-scoped custom dimension. With no analytics ids set, nothing is sent.
+The same check runs once at the start of each visit. If the visit came from an AI assistant, Google Analytics gets an `ai_referral` event with an `ai_source` parameter, and Microsoft Clarity gets an `ai_source` tag on the session. Only the assistant's name is sent. The start of a visit is marked in `sessionStorage`. When the browser blocks it, the mark is kept in memory for as long as the page is open, and a reload, a step back or forward, or a page reached from this site does not count as a new visit. The first page, referrer and UTM params are kept the same way, so a lead still carries them. To report on it in GA4, register `ai_source` as an event-scoped custom dimension. With no analytics ids set, nothing is sent.
 
 To add a sink, implement `LeadSink` from `src/lib/leads/pipeline.ts` and add it to `src/lib/leads/sinks/index.ts`.
 

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FIRST_TOUCH_STORAGE_KEY, rememberFirstTouch } from "../attribution";
+import { AI_REFERRAL_EVENT, trackVisitStart } from "../../analytics";
+import {
+  FIRST_TOUCH_STORAGE_KEY,
+  collectAttribution,
+  looksLikeVisitStart,
+  rememberFirstTouch,
+} from "../attribution";
 import { buildLeadEmail, leadDiscoveryRows, leadSummaryRows } from "../email";
 import type { SinkContext } from "../pipeline";
 import { slackSink } from "../sinks";
@@ -78,34 +84,67 @@ describe("where the discovery rows go", () => {
   });
 });
 
-describe("rememberFirstTouch", () => {
-  function stubBrowser(options: { referrer?: string; search?: string; stored?: string | null; blocked?: boolean } = {}) {
-    const store = new Map<string, string>();
-    if (options.stored) store.set(FIRST_TOUCH_STORAGE_KEY, options.stored);
-    const storage = {
-      getItem: (key: string) => {
-        if (options.blocked) throw new Error("blocked");
-        return store.get(key) ?? null;
-      },
-      setItem: (key: string, value: string) => {
-        if (options.blocked) throw new Error("blocked");
-        store.set(key, value);
-      },
-    };
-    vi.stubGlobal("window", {
-      location: { pathname: "/blog/some-guide", search: options.search ?? "", host: "www.signalhaus.ai" },
-      sessionStorage: storage,
-    });
-    vi.stubGlobal("document", { referrer: options.referrer ?? "" });
-    return store;
-  }
+const HOST = "www.signalhaus.ai";
 
+interface BrowserOptions {
+  pathname?: string;
+  referrer?: string;
+  search?: string;
+  /** Every sessionStorage call throws, as it does when the browser blocks storage. */
+  blocked?: boolean;
+  /** Reads work and writes throw, as they do when storage is full. */
+  readOnly?: boolean;
+  navigationType?: string;
+}
+
+/**
+ * Stands in for one page load. Each call makes a new window, which is what a
+ * full page load does. The returned `goTo` changes the URL on the same window,
+ * which is what a client-side navigation does.
+ */
+function loadPage(options: BrowserOptions = {}) {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => {
+      if (options.blocked) throw new Error("blocked");
+      return store.get(key) ?? null;
+    },
+    setItem: (key: string, value: string) => {
+      if (options.blocked || options.readOnly) throw new Error("blocked");
+      store.set(key, value);
+    },
+  };
+  const location = { pathname: options.pathname ?? "/blog/some-guide", search: options.search ?? "", host: HOST };
+  const gtag = vi.fn();
+  const clarity = vi.fn();
+  vi.stubGlobal("window", {
+    location,
+    sessionStorage: storage,
+    performance: {
+      getEntriesByType: () => (options.navigationType ? [{ type: options.navigationType }] : []),
+    },
+    gtag,
+    clarity,
+  });
+  vi.stubGlobal("document", { referrer: options.referrer ?? "" });
+  return {
+    store,
+    gtag,
+    clarity,
+    goTo(pathname: string) {
+      location.pathname = pathname;
+      location.search = "";
+    },
+  };
+}
+
+describe("rememberFirstTouch", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it("stores the first page of a visit and hands it back", () => {
-    const store = stubBrowser({ referrer: "https://chatgpt.com/" });
+    const { store } = loadPage({ referrer: "https://chatgpt.com/" });
     const firstTouch = rememberFirstTouch();
 
     expect(firstTouch).toEqual({ landingPath: "/blog/some-guide", referrer: "https://chatgpt.com/", utm: {} });
@@ -113,7 +152,7 @@ describe("rememberFirstTouch", () => {
   });
 
   it("returns null on a later page of the same visit, so a visit is reported once", () => {
-    const store = stubBrowser({ referrer: "https://chatgpt.com/" });
+    const { store } = loadPage({ referrer: "https://chatgpt.com/" });
     expect(rememberFirstTouch()).not.toBeNull();
     const stored = store.get(FIRST_TOUCH_STORAGE_KEY);
 
@@ -122,7 +161,7 @@ describe("rememberFirstTouch", () => {
   });
 
   it("still returns the first touch when storage is blocked", () => {
-    stubBrowser({ search: "?utm_source=chatgpt.com", blocked: true });
+    loadPage({ search: "?utm_source=chatgpt.com", blocked: true });
     expect(rememberFirstTouch()).toEqual({
       landingPath: "/blog/some-guide",
       referrer: null,
@@ -130,7 +169,176 @@ describe("rememberFirstTouch", () => {
     });
   });
 
+  it("returns it once per page when storage is blocked, not on every call", () => {
+    loadPage({ referrer: "https://chatgpt.com/", blocked: true });
+    expect(rememberFirstTouch()).not.toBeNull();
+    expect(rememberFirstTouch()).toBeNull();
+    expect(rememberFirstTouch()).toBeNull();
+  });
+
+  it("returns it once per page when storage can be read but not written", () => {
+    loadPage({ referrer: "https://chatgpt.com/", readOnly: true });
+    expect(rememberFirstTouch()).not.toBeNull();
+    expect(rememberFirstTouch()).toBeNull();
+  });
+
+  it.each(["reload", "back_forward"])(
+    "does not treat a %s as a new visit when storage is blocked",
+    (navigationType) => {
+      loadPage({ referrer: "https://chatgpt.com/", blocked: true, navigationType });
+      expect(rememberFirstTouch()).toBeNull();
+    }
+  );
+
+  it("does not treat a page reached from this site as a new visit when storage is blocked", () => {
+    loadPage({
+      pathname: "/contact",
+      search: "?utm_source=chatgpt.com",
+      referrer: `https://${HOST}/blog/some-guide`,
+      blocked: true,
+      navigationType: "navigate",
+    });
+    expect(rememberFirstTouch()).toBeNull();
+  });
+
+  it("treats a fresh arrival from another site as a new visit when storage is blocked", () => {
+    loadPage({ referrer: "https://chatgpt.com/", blocked: true, navigationType: "navigate" });
+    expect(rememberFirstTouch()).not.toBeNull();
+  });
+
   it("returns null on the server", () => {
     expect(rememberFirstTouch()).toBeNull();
+  });
+});
+
+describe("looksLikeVisitStart", () => {
+  const page = { pathname: "/services", search: "", referrer: "", host: HOST };
+
+  it("says yes to an arrival with no referrer or with one from another site", () => {
+    expect(looksLikeVisitStart(page, "navigate")).toBe(true);
+    expect(looksLikeVisitStart(page, null)).toBe(true);
+    expect(looksLikeVisitStart({ ...page, referrer: "https://claude.ai/chat/1" }, "navigate")).toBe(true);
+    expect(looksLikeVisitStart({ ...page, referrer: "not a url" }, "navigate")).toBe(true);
+  });
+
+  it("says no to a reload, a step back or forward, and a page reached from this site", () => {
+    expect(looksLikeVisitStart({ ...page, referrer: "https://claude.ai/" }, "reload")).toBe(false);
+    expect(looksLikeVisitStart({ ...page, referrer: "https://claude.ai/" }, "back_forward")).toBe(false);
+    expect(looksLikeVisitStart({ ...page, referrer: `https://${HOST}/blog` }, "navigate")).toBe(false);
+  });
+});
+
+describe("lead attribution when storage is blocked", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the first page, referrer and UTM params across client-side navigation", () => {
+    const browser = loadPage({
+      referrer: "https://www.perplexity.ai/search/x",
+      search: "?utm_campaign=launch",
+      blocked: true,
+    });
+    rememberFirstTouch();
+    browser.goTo("/contact");
+    rememberFirstTouch();
+
+    expect(collectAttribution("contact-page")).toEqual({
+      leadSource: "contact-page",
+      pagePath: "/contact",
+      postSlug: null,
+      landingPath: "/blog/some-guide",
+      referrer: "https://www.perplexity.ai/search/x",
+      utm: { campaign: "launch" },
+    });
+  });
+
+  it("falls back to the current page when nothing was remembered", () => {
+    loadPage({ pathname: "/contact", referrer: "https://chatgpt.com/", blocked: true });
+
+    expect(collectAttribution("contact-page")).toEqual({
+      leadSource: "contact-page",
+      pagePath: "/contact",
+      postSlug: null,
+      landingPath: "/contact",
+      referrer: "https://chatgpt.com/",
+      utm: {},
+    });
+  });
+
+  it("still reads the stored first touch when storage works", () => {
+    const browser = loadPage({ referrer: "https://gemini.google.com/app" });
+    rememberFirstTouch();
+    browser.goTo("/contact");
+
+    expect(collectAttribution("contact-page")).toMatchObject({
+      pagePath: "/contact",
+      landingPath: "/blog/some-guide",
+      referrer: "https://gemini.google.com/app",
+    });
+  });
+});
+
+describe("trackVisitStart", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const aiEvent = ["event", AI_REFERRAL_EVENT, { event_category: "acquisition", event_label: "chatgpt", ai_source: "chatgpt" }];
+
+  it("reports an AI referral once per visit", () => {
+    const { gtag, clarity } = loadPage({ referrer: "https://chatgpt.com/" });
+    trackVisitStart();
+    trackVisitStart();
+
+    expect(gtag.mock.calls).toEqual([aiEvent]);
+    expect(clarity.mock.calls).toEqual([["set", "ai_source", "chatgpt"]]);
+  });
+
+  it.each([
+    ["blocked", { blocked: true }],
+    ["full", { readOnly: true }],
+  ])("reports it once, not on every call, when sessionStorage is %s", (_state, storage) => {
+    const { gtag, clarity } = loadPage({ referrer: "https://chatgpt.com/", ...storage });
+    trackVisitStart();
+    trackVisitStart();
+    trackVisitStart();
+
+    expect(gtag.mock.calls).toEqual([aiEvent]);
+    expect(clarity.mock.calls).toEqual([["set", "ai_source", "chatgpt"]]);
+  });
+
+  it("does not report it again on a reload or a later page load when sessionStorage is blocked", () => {
+    const landing = loadPage({ referrer: "https://chatgpt.com/", blocked: true, navigationType: "navigate" });
+    trackVisitStart();
+    expect(landing.gtag).toHaveBeenCalledTimes(1);
+    expect(landing.clarity).toHaveBeenCalledTimes(1);
+
+    const laterLoads: BrowserOptions[] = [
+      { referrer: "https://chatgpt.com/", navigationType: "reload" },
+      { referrer: "https://chatgpt.com/", navigationType: "back_forward" },
+      {
+        pathname: "/contact",
+        search: "?utm_source=chatgpt",
+        referrer: `https://${HOST}/blog/some-guide`,
+        navigationType: "navigate",
+      },
+    ];
+    for (const options of laterLoads) {
+      const later = loadPage({ ...options, blocked: true });
+      trackVisitStart();
+      trackVisitStart();
+
+      expect(later.gtag, options.navigationType).not.toHaveBeenCalled();
+      expect(later.clarity, options.navigationType).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reports nothing for a visit that did not start at an AI assistant", () => {
+    const { gtag, clarity } = loadPage({ referrer: "https://www.google.com/", blocked: true });
+    trackVisitStart();
+
+    expect(gtag).not.toHaveBeenCalled();
+    expect(clarity).not.toHaveBeenCalled();
   });
 });

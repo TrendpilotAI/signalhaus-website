@@ -1,4 +1,5 @@
-import type { AiSource } from "./ai-referral";
+import { detectAiSource, type AiSource } from "./ai-referral";
+import { rememberFirstTouch } from "./leads/attribution";
 
 type AnalyticsCall = (...args: unknown[]) => void;
 
@@ -77,4 +78,16 @@ export function reportAiReferral(source: AiSource, target: AnalyticsTarget = win
   return () => {
     if (timer !== undefined) clearTimeout(timer);
   };
+}
+
+/**
+ * Call when a page loads. Remembers where the visit started and, when it
+ * started at an AI assistant, reports that once. Returns a function that
+ * stops the retries, or nothing when there was nothing to report.
+ */
+export function trackVisitStart(target?: AnalyticsTarget): (() => void) | undefined {
+  const firstTouch = rememberFirstTouch();
+  if (!firstTouch) return undefined;
+  const aiSource = detectAiSource(firstTouch);
+  return aiSource ? reportAiReferral(aiSource, target) : undefined;
 }
