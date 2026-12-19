@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { SVGProps } from "react";
 import { IconArrowRight } from "@/components/icons";
 import { BlankSignpost, OneNumberSheet, QuestionCards, SignalHouse } from "@/components/illustrations";
-import { topicLabel, type LeadTopic } from "@/lib/leads/schema";
-import { formatDate, type PostMeta } from "@/lib/mdx";
+import type { LeadTopic } from "@/lib/leads/schema";
+import { formatDate, guideLabel, type PostMeta } from "@/lib/mdx";
 
 function GuideIllustration({ topic, ...props }: { topic?: LeadTopic } & SVGProps<SVGSVGElement>) {
   switch (topic) {
@@ -30,7 +30,7 @@ export default function FeaturedGuide({ post }: { post: PostMeta }) {
   return (
     <article className="grid items-center gap-8 pb-10 md:grid-cols-[1fr_280px] md:gap-16 md:pb-12">
       <div className="flex flex-col items-start gap-5">
-        <p className="caption">{post.topic ? topicLabel(post.topic) : "Guide"}</p>
+        <p className="caption">{guideLabel(post)}</p>
         <h2 className="h2 max-w-[20ch]">
           <Link href={href} className="link-quiet">
             {post.title}

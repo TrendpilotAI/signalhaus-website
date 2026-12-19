@@ -31,12 +31,30 @@ const securityHeaders = [
 ];
 
 /*
- * Pages and posts that were taken down in the Services-as-Software rebuild.
+ * Any *.vercel.app hostname is a deployment alias, never the public site.
+ * Crawlers that reach one are told not to index it, so the copy at
+ * signalhaus-website.vercel.app cannot compete with www.signalhaus.ai.
+ *
+ * This is a blocklist on purpose. The rule can only match a vercel.app host,
+ * so no setting here can take www.signalhaus.ai or signalhaus.ai out of an
+ * index. robots.txt stays open on every host, because a crawler has to be
+ * allowed to fetch a page before it can read this header.
+ */
+const PREVIEW_HOST_PATTERN = ".+\\.vercel\\.app";
+
+const previewHostHeaders = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+
+/*
+ * Pages and posts that were taken down in the Services-as-Software rebuild,
+ * and paths from the older Framer site that are still in search indexes.
  * Temporary (307) on purpose, so they can be reversed if a page comes back.
  * The reasons are logged in content/research/removed-claims.md.
  */
 const retiredPaths: Array<{ source: string; destination: string }> = [
   { source: "/pricing", destination: "/services" },
+  { source: "/service-catalog", destination: "/services" },
+  { source: "/service-catalog/:path*", destination: "/services" },
+  { source: "/page", destination: "/" },
   { source: "/case-studies", destination: "/blog" },
   { source: "/case-studies/:path*", destination: "/blog" },
   { source: "/roi-calculator", destination: "/contact" },
@@ -49,7 +67,14 @@ const retiredPaths: Array<{ source: string; destination: string }> = [
 
 const nextConfig: NextConfig = {
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      {
+        source: "/(.*)",
+        has: [{ type: "host", value: PREVIEW_HOST_PATTERN }],
+        headers: previewHostHeaders,
+      },
+    ];
   },
   async redirects() {
     return retiredPaths.map((path) => ({ ...path, permanent: false }));

@@ -104,25 +104,78 @@ function readPage(): PageContext {
   };
 }
 
-function readStoredFirstTouch(): FirstTouch | null {
+/**
+ * The first touch of a page whose sessionStorage is blocked, kept against its
+ * window. A window lasts as long as the page does, so the entry holds across
+ * client-side navigation and is gone after a full page load.
+ */
+const unstoredFirstTouch = new WeakMap<Window, FirstTouch>();
+
+function readFirstTouch(): FirstTouch | null {
   try {
-    return parseFirstTouch(window.sessionStorage.getItem(FIRST_TOUCH_STORAGE_KEY));
+    const stored = parseFirstTouch(window.sessionStorage.getItem(FIRST_TOUCH_STORAGE_KEY));
+    if (stored) return stored;
+  } catch {
+    // Storage is blocked. The copy kept for this page is used instead.
+  }
+  return unstoredFirstTouch.get(window) ?? null;
+}
+
+/** How the browser got to this page: "navigate", "reload", "back_forward" or "prerender". */
+function readNavigationType(): string | null {
+  try {
+    const entries = window.performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return entries[0]?.type ?? null;
   } catch {
     return null;
   }
 }
 
-/** Call once per page view. Keeps the first page, referrer and UTM params of the visit. */
-export function rememberFirstTouch(): void {
-  if (typeof window === "undefined") return;
+function referrerHost(referrer: string): string | null {
   try {
-    if (window.sessionStorage.getItem(FIRST_TOUCH_STORAGE_KEY)) return;
-    window.sessionStorage.setItem(
-      FIRST_TOUCH_STORAGE_KEY,
-      JSON.stringify(firstTouchFromPage(readPage()))
-    );
+    return new URL(referrer).host;
   } catch {
-    // Storage can be blocked. Attribution then falls back to the current page.
+    return null;
+  }
+}
+
+/**
+ * Whether a page load looks like the start of a visit, judged from the page
+ * alone. Only used when sessionStorage cannot say. A reload, a step back or
+ * forward, and a page reached from this site are all later loads of a visit
+ * that has already started.
+ */
+export function looksLikeVisitStart(page: PageContext, navigationType: string | null): boolean {
+  if (navigationType === "reload" || navigationType === "back_forward") return false;
+  return referrerHost(page.referrer) !== page.host;
+}
+
+/**
+ * Call when a page loads. Keeps the first page, referrer and UTM params of
+ * the visit.
+ *
+ * Returns the first touch when this load is the start of the visit, and null
+ * on every later call. That lets the caller report where a visit came from
+ * once.
+ *
+ * sessionStorage decides which load is the first. When it is blocked, the
+ * first touch is kept in memory for the life of the page, so a second call on
+ * the same page returns null and a lead form still gets its attribution. A
+ * later full page load starts with an empty memory, so it only counts as the
+ * start of a visit when it looks like one.
+ */
+export function rememberFirstTouch(): FirstTouch | null {
+  if (typeof window === "undefined") return null;
+  const page = readPage();
+  const firstTouch = firstTouchFromPage(page);
+  try {
+    if (window.sessionStorage.getItem(FIRST_TOUCH_STORAGE_KEY)) return null;
+    window.sessionStorage.setItem(FIRST_TOUCH_STORAGE_KEY, JSON.stringify(firstTouch));
+    return firstTouch;
+  } catch {
+    if (unstoredFirstTouch.has(window)) return null;
+    unstoredFirstTouch.set(window, firstTouch);
+    return looksLikeVisitStart(page, readNavigationType()) ? firstTouch : null;
   }
 }
 
@@ -131,6 +184,6 @@ export function collectAttribution(leadSource: string, postSlug?: string | null)
     leadSource,
     postSlug,
     page: readPage(),
-    firstTouch: readStoredFirstTouch(),
+    firstTouch: readFirstTouch(),
   });
 }

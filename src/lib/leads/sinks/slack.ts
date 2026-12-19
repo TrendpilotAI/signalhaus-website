@@ -1,4 +1,5 @@
 import { isFlagOn, readiness, type LeadSink } from "../pipeline";
+import { leadDiscoveryRows } from "../email";
 import { topicLabel } from "../schema";
 
 const MESSAGE_PREVIEW_LENGTH = 500;
@@ -48,6 +49,10 @@ export const slackSink: LeadSink = {
                 type: "mrkdwn",
                 text: `*Source*\n${escapeSlack(lead.attribution.leadSource)} on ${escapeSlack(lead.attribution.pagePath)}`,
               },
+              ...leadDiscoveryRows(lead).map(([label, value]) => ({
+                type: "mrkdwn",
+                text: `*${label}*\n${escapeSlack(value)}`,
+              })),
             ],
           },
           {

@@ -28,15 +28,24 @@ The project uses pnpm. `vercel.json` and CI both install with pnpm.
 | Route | What it is |
 |---|---|
 | `/` | Landing page with the Services-as-Software positioning and a lead form |
-| `/services` | What the work covers, the weekly rhythm and three ways to work together |
-| `/about` | Who Signalhaus is |
-| `/blog` | The how-to guides |
+| `/services` | What the work covers, who it is for and who it is not for, the weekly rhythm and three ways to work together. Carries Service and FAQPage JSON-LD |
+| `/about` | Who Signalhaus is, and which Signalhaus this is |
+| `/blog` | The how-to guides, then the guides on choosing an advisor |
 | `/blog/[slug]` | One guide, with Article and FAQPage JSON-LD and a lead form |
 | `/contact` | The lead form on its own |
 | `/api/leads` | The server route behind every lead form |
+| `/llms.txt` | A short plain-text summary of the site and its key URLs, for language models |
 | `/sitemap.xml`, `/robots.txt`, `/feed.xml` | Generated SEO files |
 
-`/pricing`, `/case-studies`, `/roi-calculator` and the five older blog posts were taken down. They redirect with a temporary (307) redirect set in `next.config.ts`. The reasons are in `content/research/removed-claims.md`.
+`/pricing`, `/case-studies`, `/roi-calculator` and the five older blog posts were taken down. `/service-catalog` and `/page` are paths from the older Framer site that are still in search indexes. All of them redirect with a temporary (307) redirect set in `next.config.ts`. The reasons are in `content/research/removed-claims.md`.
+
+## SEO and answer engines
+
+- **One form for every URL.** `absoluteUrl()` in `src/lib/site.ts` writes the site's own URLs with no trailing slash, and the home page as the bare origin. That is what Next.js puts in the canonical tag, so the sitemap, JSON-LD, feed and `/llms.txt` all match it.
+- **Sitemap dates.** Each page's `lastmod` is its own date, not the build date. Pages keep theirs in `src/lib/pages.ts`, and guides use `updated` or `date` from their frontmatter. When you change a page's copy, change its `lastModified` in the same commit.
+- **Who Signalhaus is.** `SITE` in `src/lib/site.ts` holds the names, the founder and the one sentence that tells this Signalhaus apart from the businesses with a similar name. The Organization and Person JSON-LD, the note on `/about` and `/llms.txt` all read from it. `sameAs` lists hold confirmed profile URLs only. A test in `src/lib/__tests__/jsonld.test.ts` fails if a URL is added there without being added to the test's verified list, so never add one on a guess.
+- **Deployment hosts.** Any `*.vercel.app` host answers with `X-Robots-Tag: noindex, nofollow`, so the copy at `signalhaus-website.vercel.app` stays out of search indexes. The rule in `next.config.ts` only matches a `vercel.app` host. `www.signalhaus.ai` and `signalhaus.ai` never get the header.
+- **No price yet.** Nathan has not confirmed a public starting price, so the site shows none and the Service JSON-LD has no `Offer`. Search the repo for `TODO(pricing)` to find the four places a confirmed price goes.
 
 ## Content
 
@@ -56,7 +65,9 @@ Add `content/blog/<slug>.mdx` with this frontmatter:
 title: "How to do the thing"
 excerpt: "One or two plain sentences, 170 characters at most."
 date: "2026-11-23"
-topic: "positioning"   # due-diligence | positioning | prioritization | data-driven-decisions | other
+updated: "2026-12-18"  # optional, the day of the last real edit. Feeds the sitemap and the Article JSON-LD
+series: "how-to"       # how-to (the default) | hiring
+topic: "positioning"   # how-to guides only: due-diligence | positioning | prioritization | data-driven-decisions
 order: 1               # optional, orders posts that share a date
 tags: ["Positioning"]
 author: "Nathan Stevenson"
@@ -67,8 +78,32 @@ Rules the tests in `src/lib/__tests__/posts.test.ts` enforce:
 
 - Every H2 is a question that starts with How, What, When, Why, Who or Which.
 - The first paragraph under each H2 answers it directly in one or two sentences. That pair becomes a FAQPage entry.
-- Each post links to the other posts, to the landing page and to the toolkit.
+- Every guide links to the landing page, and only to pages that exist.
+- A how-to guide has a topic and links to the other how-to guides and to the toolkit.
+- A guide on choosing an advisor (`series: "hiring"`) links to the other guides in its series, to a how-to guide and to `/services`. It quotes no price, statistic, client or result, and its only numbers are the year and numbered lists.
+- A year in a title has to be the year the guide was last changed, so a dated title cannot go stale unnoticed.
 - No em dashes, en dashes or semicolons in the prose.
+
+### Comparison tables
+
+Markdown tables are not switched on. A guide keeps a table's cells in its frontmatter and places it in the body by name, so the same cells render as a real table on a wide screen and as stacked cards on a phone:
+
+```mdx
+---
+tables:
+  options:
+    caption: "Two options, side by side"
+    rowHeader: "Option"
+    columns: ["What you get", "Fits when"]
+    rows:
+      - label: "Growth advisor"
+        cells: ["Someone to think with.", "You have more ideas than time."]
+---
+
+<CompareTable name="options" />
+```
+
+Every row needs one cell for each column. A malformed table, or a name with no table behind it, fails the build.
 
 ## Lead capture
 
@@ -76,7 +111,7 @@ Every form posts to `/api/leads`. The route rate-limits by IP (5 requests per 15
 
 | Sink | Kind | Switched on by | Also needs |
 |---|---|---|---|
-| Log | Stub | Always on. Writes one line with a masked email, the topic, the source form and the post slug | |
+| Log | Stub | Always on. Writes one line with a masked email, the topic, the source form, the post slug, the "how did you hear" answer and the AI assistant the visit came from, if any | |
 | Resend email | Record | `LEAD_RESEND_ENABLED` exactly `true` | `RESEND_API_KEY`, `LEAD_NOTIFY_TO` |
 | Proton inbox copy | Record | `LEAD_RESEND_ENABLED` exactly `true` and `LEAD_PROTON_INBOX` set | `RESEND_API_KEY` |
 | Lightfield | Record | `LEAD_LIGHTFIELD_ENABLED` exactly `true` | `LIGHTFIELD_API_KEY`, `LIGHTFIELD_STAGE_LEAD` |
@@ -111,7 +146,20 @@ Existing records are never edited. It is worth making the holding account by han
 
 Email is sent from `send.signalhaus.ai`. A From address on any other domain is ignored and the default `leads@send.signalhaus.ai` is used instead.
 
-Each lead carries its source form, the page path, the post slug, the first page of the visit, the referrer and any UTM params. To add a sink, implement `LeadSink` from `src/lib/leads/pipeline.ts` and add it to `src/lib/leads/sinks/index.ts`.
+Each lead carries its source form, the page path, the post slug, the first page of the visit, the referrer and any UTM params.
+
+### Leads from AI assistants
+
+Two things show whether a lead came from an answer engine.
+
+- **What the visitor says.** The form has an optional "How did you hear about Signalhaus?" select, and its first answer is "AI assistant (ChatGPT, Claude, Perplexity, etc.)". The options are `LEAD_HEARD_FROM` in `src/lib/leads/schema.ts`. A missing or unknown answer is dropped and never fails the lead.
+- **What the browser says.** `src/lib/ai-referral.ts` recognises a visit that started at `chatgpt.com`, `perplexity.ai`, `gemini.google.com`, `claude.ai` or `copilot.microsoft.com`, from the referrer or from a `utm_source` naming the assistant. To add an assistant, add it to `AI_SOURCES`.
+
+Both appear on the lead as "Heard about us from" and "AI referral" rows in the email, the Lightfield note and description, and the Slack message, and as `heardFrom` and `aiReferral` in the log line. A lead with neither looks exactly as it did before.
+
+The same check runs once at the start of each visit. If the visit came from an AI assistant, Google Analytics gets an `ai_referral` event with an `ai_source` parameter, and Microsoft Clarity gets an `ai_source` tag on the session. Only the assistant's name is sent. The start of a visit is marked in `sessionStorage`. When the browser blocks it, the mark is kept in memory for as long as the page is open, and a reload, a step back or forward, or a page reached from this site does not count as a new visit. The first page, referrer and UTM params are kept the same way, so a lead still carries them. To report on it in GA4, register `ai_source` as an event-scoped custom dimension. With no analytics ids set, nothing is sent.
+
+To add a sink, implement `LeadSink` from `src/lib/leads/pipeline.ts` and add it to `src/lib/leads/sinks/index.ts`.
 
 ## Environment variables
 
@@ -129,4 +177,4 @@ The three typefaces (Newsreader, Hanken Grotesk and DM Mono) are served from the
 
 ## Security headers
 
-`next.config.ts` sets a Content Security Policy, HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy` on every route.
+`next.config.ts` sets a Content Security Policy, HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy` on every route. It also sets `X-Robots-Tag: noindex, nofollow` on `*.vercel.app` hosts only, as described under SEO and answer engines.

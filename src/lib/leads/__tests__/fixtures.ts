@@ -30,6 +30,7 @@ export function makeLead(overrides: Partial<Lead> = {}): Lead {
     company: "Example Labs",
     workingOn: "Working out which customer segment to go after first.",
     topic: "positioning",
+    heardFrom: null,
     attribution: {
       leadSource: "blog-post",
       pagePath: "/blog/how-to-position-a-startup",

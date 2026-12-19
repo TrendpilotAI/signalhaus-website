@@ -5,14 +5,15 @@ import { MDXRemote } from "next-mdx-remote/rsc";
 import type { AnchorHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 import AuthorCard from "@/components/AuthorCard";
 import { CompactGuideRows } from "@/components/GuideRows";
+import GuideTable from "@/components/GuideTable";
 import { IconChevronDown } from "@/components/icons";
 import JsonLd from "@/components/JsonLd";
 import LeadSection from "@/components/LeadSection";
 import { extractFaq } from "@/lib/faq";
 import { extractHeadings, headingId, type Heading } from "@/lib/headings";
 import { articleJsonLd, articleUrl, breadcrumbJsonLd, faqPageJsonLd, type JsonLdObject } from "@/lib/jsonld";
-import { topicLabel } from "@/lib/leads/schema";
-import { formatDate, getAllPostsMeta, getPostBySlug } from "@/lib/mdx";
+import type { GuideTable as GuideTableData } from "@/lib/guide-table";
+import { formatDate, getAllPostsMeta, getPostBySlug, guideLabel, type GuideSeries } from "@/lib/mdx";
 import { alternatesFor } from "@/lib/metadata";
 import { SITE } from "@/lib/site";
 
@@ -64,7 +65,7 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
-const mdxComponents = {
+const baseMdxComponents = {
   // The page title is the only h1, so a stray "# heading" in a post becomes an h2.
   h1: ({ children, ...props }: HTMLAttributes<HTMLHeadingElement>) => (
     <h2 id={headingId(textOf(children))} {...props}>
@@ -87,6 +88,41 @@ const mdxComponents = {
       </a>
     ),
 };
+
+/** Adds `<CompareTable name="..." />`, which draws a table from the guide's frontmatter. */
+function mdxComponentsFor(slug: string, tables: Record<string, GuideTableData>) {
+  return {
+    ...baseMdxComponents,
+    CompareTable: ({ name }: { name: string }) => {
+      const table = tables[name];
+      if (!table) throw new Error(`Guide "${slug}" has no table named "${name}" in its frontmatter`);
+      return <GuideTable name={name} table={table} />;
+    },
+  };
+}
+
+/** The note beside the lead form, which depends on what kind of guide was just read. */
+function LeadNote({ series }: { series: GuideSeries }) {
+  switch (series) {
+    case "how-to":
+      return (
+        <p>
+          Stuck on this one? Tell me where it&apos;s going wrong. A few plain sentences is plenty.
+        </p>
+      );
+    case "hiring":
+      return (
+        <p>
+          Weighing up what kind of help you need? Tell me what you&apos;re working on. A few plain
+          sentences is plenty.
+        </p>
+      );
+    default: {
+      const unhandled: never = series;
+      return unhandled;
+    }
+  }
+}
 
 function TableOfContents({ headings }: { headings: Heading[] }) {
   return (
@@ -112,7 +148,12 @@ export default async function BlogPostPage({ params }: PageProps) {
   const headings = extractHeadings(post.content);
   const faqItems = extractFaq(post.content);
   const faq = faqPageJsonLd(faqItems, url);
-  const otherPosts = getAllPostsMeta().filter((other) => other.slug !== slug);
+  const others = getAllPostsMeta().filter((other) => other.slug !== slug);
+  // Guides of the same kind come first, because they are the likeliest next read.
+  const otherPosts = [
+    ...others.filter((other) => other.series === post.series),
+    ...others.filter((other) => other.series !== post.series),
+  ];
 
   const jsonLd: JsonLdObject[] = [
     articleJsonLd(post),
@@ -139,14 +180,21 @@ export default async function BlogPostPage({ params }: PageProps) {
               Guides
             </Link>
           </nav>
-          {post.topic ? <p className="eyebrow">{topicLabel(post.topic)}</p> : null}
+          <p className="eyebrow">{guideLabel(post)}</p>
           <h1 className="h1 max-w-[20ch]">{post.title}</h1>
           <p className="lead max-w-[60ch]">{post.excerpt}</p>
           <p className="caption">
             <Link href="/about" className="link-quiet">
               {post.author}
             </Link>{" "}
-            · <time dateTime={post.date}>{formatDate(post.date)}</time> · {post.readingTime}
+            · <time dateTime={post.date}>{formatDate(post.date)}</time>
+            {post.updated && post.updated !== post.date ? (
+              <>
+                {" "}
+                · Updated <time dateTime={post.updated}>{formatDate(post.updated)}</time>
+              </>
+            ) : null}{" "}
+            · {post.readingTime}
           </p>
         </header>
 
@@ -165,7 +213,7 @@ export default async function BlogPostPage({ params }: PageProps) {
 
           <div className="min-w-0">
             <div className="prose-sh">
-              <MDXRemote source={post.content} components={mdxComponents} />
+              <MDXRemote source={post.content} components={mdxComponentsFor(slug, post.tables)} />
             </div>
 
             {faqItems.length > 0 ? (
@@ -221,9 +269,7 @@ export default async function BlogPostPage({ params }: PageProps) {
       </section>
 
       <LeadSection id="talk" source="blog-post" postSlug={slug} defaultTopic={post.topic}>
-        <p>
-          Stuck on this one? Tell me where it&apos;s going wrong. A few plain sentences is plenty.
-        </p>
+        <LeadNote series={post.series} />
       </LeadSection>
     </>
   );

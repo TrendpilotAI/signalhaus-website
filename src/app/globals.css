@@ -743,4 +743,22 @@
     margin-block: 2em;
     opacity: 0.35;
   }
+
+  /* A comparison table inside a guide. It sits in the text column, so the cells are a little tighter. */
+  .prose-sh .guide-table {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-block: 1.8em;
+  }
+
+  .guide-table .compare :is(th, td) {
+    padding: 14px;
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  .guide-table .compare thead th:first-child {
+    width: 21%;
+  }
 }

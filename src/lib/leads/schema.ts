@@ -19,6 +19,31 @@ export function topicLabel(topic: LeadTopic): string {
 }
 
 /**
+ * The optional "How did you hear about Signalhaus?" answers. The AI assistant
+ * option is there so a visit that came from an answer engine can be counted
+ * even when the browser sent no referrer.
+ */
+export const LEAD_HEARD_FROM = [
+  { value: "ai-assistant", label: "AI assistant (ChatGPT, Claude, Perplexity, etc.)" },
+  { value: "search", label: "Search engine" },
+  { value: "referral", label: "Someone told me about it" },
+  { value: "social", label: "LinkedIn or other social media" },
+  { value: "other", label: "Somewhere else" },
+] as const;
+
+export type LeadHeardFrom = (typeof LEAD_HEARD_FROM)[number]["value"];
+
+export const LEAD_HEARD_FROM_VALUES: readonly LeadHeardFrom[] = LEAD_HEARD_FROM.map((h) => h.value);
+
+export function isLeadHeardFrom(value: unknown): value is LeadHeardFrom {
+  return typeof value === "string" && (LEAD_HEARD_FROM_VALUES as readonly string[]).includes(value);
+}
+
+export function heardFromLabel(heardFrom: LeadHeardFrom): string {
+  return LEAD_HEARD_FROM.find((h) => h.value === heardFrom)?.label ?? heardFrom;
+}
+
+/**
  * Hidden form field that real visitors never see or fill in.
  * Any value in it marks the submission as automated.
  */
@@ -51,6 +76,8 @@ export interface LeadFields {
   company: string;
   workingOn: string;
   topic: LeadTopic;
+  /** The visitor's own answer to "How did you hear about Signalhaus?". Null when skipped. */
+  heardFrom: LeadHeardFrom | null;
   attribution: LeadAttribution;
 }
 
@@ -213,6 +240,9 @@ export function validateLead(body: unknown): LeadValidationResult {
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
+  // Optional, so a missing or unknown answer is dropped instead of failing the lead.
+  const heardFrom = cleanSingleLine(record.heardFrom);
+
   return {
     ok: true,
     fields: {
@@ -221,6 +251,7 @@ export function validateLead(body: unknown): LeadValidationResult {
       company,
       workingOn,
       topic: topic as LeadTopic,
+      heardFrom: isLeadHeardFrom(heardFrom) ? heardFrom : null,
       attribution: sanitizeAttribution(record.attribution),
     },
   };

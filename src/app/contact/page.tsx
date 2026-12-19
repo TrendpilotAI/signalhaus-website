@@ -47,7 +47,7 @@ export default function ContactPage() {
             ))}
           </ol>
           <p className="caption">
-            Want to read first? The <Link href="/blog">guides</Link> cover the same four topics.
+            Want to read first? The <Link href="/blog">guides</Link> cover the same topics.
           </p>
           <NoteOnItsWay className="hidden h-auto w-full max-w-[320px] lg:block" />
         </div>
