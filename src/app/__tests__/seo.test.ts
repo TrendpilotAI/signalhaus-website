@@ -5,6 +5,7 @@ import { GET as llmsTxt } from "@/app/llms.txt/route";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { getAllPostsMeta, lastChanged } from "@/lib/mdx";
+import { FIT_FOR } from "@/lib/offer";
 import { SITE_PAGES } from "@/lib/pages";
 import { NAMESAKES, SITE, SITE_URL, absoluteUrl } from "@/lib/site";
 
@@ -254,6 +255,13 @@ describe("llms.txt", () => {
     for (const namesake of NAMESAKES) {
       expect(text).toContain(namesake.name);
     }
+  });
+
+  it("says who it is for in the page's own words, with no funding stage", async () => {
+    const text = await body();
+    expect(text).toContain(`- Who it is for: ${FIT_FOR.answer}`);
+    expect(text).toContain("early-stage founders");
+    expect(text).not.toMatch(/pre-seed|series [a-d]\b/i);
   });
 
   it("links every live page and every published guide, in the canonical form", async () => {

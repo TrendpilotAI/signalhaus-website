@@ -294,6 +294,14 @@ describe("serviceJsonLd", () => {
     expect(text).not.toMatch(/\b(proven|world-class|best-in-class|cutting-edge|leading)\b/i);
     expect(text).not.toMatch(/[\u2014\u2013;]/);
   });
+
+  it("says early-stage founders and names no funding stage", () => {
+    expect(FIT_FOR.answer).toBe(
+      "It's for early-stage founders who want a person to think with and AI agents to carry the legwork between calls."
+    );
+    const text = [SERVICE.audience, SERVICE.description, ...copyOf(FIT_FOR), ...copyOf(FIT_NOT_FOR)].join(" ");
+    expect(text).not.toMatch(/pre-seed|\bseed\b|series [a-d]\b/i);
+  });
 });
 
 function copyOf(section: { question: string; answer: string; points: string[] }): string[] {

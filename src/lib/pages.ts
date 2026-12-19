@@ -32,7 +32,7 @@ export const SITE_PAGES: SitePage[] = [
     label: "Services",
     summary:
       "What Services-as-Software means, what the work covers, who it is for and who it is not for, the weekly rhythm, and three ways to work together.",
-    lastModified: "2026-12-18",
+    lastModified: "2026-12-19",
     priority: 0.8,
     changeFrequency: "monthly",
   },

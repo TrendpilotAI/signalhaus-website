@@ -34,7 +34,7 @@ export interface FitSection {
 export const FIT_FOR: FitSection = {
   question: "Who is Signalhaus for?",
   answer:
-    "It's for early-stage founders, usually somewhere between pre-seed and Series A, who want a person to think with and AI agents to carry the legwork between calls.",
+    "It's for early-stage founders who want a person to think with and AI agents to carry the legwork between calls.",
   points: [
     "The growth work still lands on you or a small team.",
     "You're stuck on who to sell to, what to do first, which numbers matter, or what an investor will ask.",

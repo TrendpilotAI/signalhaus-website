@@ -45,6 +45,12 @@ describe("services page", () => {
     }
   });
 
+  it("names no funding stage, on the page or in its JSON-LD", () => {
+    expect(text).toContain("early-stage founders");
+    expect(text).not.toMatch(/pre-seed|series [a-d]\b/i);
+    expect(JSON.stringify(jsonLd)).not.toMatch(/pre-seed|series [a-d]\b/i);
+  });
+
   it("carries Service JSON-LD with the organisation as the provider and no price", () => {
     const service = jsonLd.find((node) => node["@type"] === "Service");
     expect(service).toMatchObject({
